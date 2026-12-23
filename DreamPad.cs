@@ -6,16 +6,16 @@ using System.Xml.Serialization;
 using System.Runtime.InteropServices;
 using System.Reflection;
 [assembly: AssemblyTitle("DreamPad")]
-[assembly: AssemblyDescription("Soundboard eksperimental Windows dengan shortcut global, routing output, dan monitor mikrofon")]
+[assembly: AssemblyDescription("Soundboard eksperimental Windows dengan shortcut global, routing output lokal + virtual mic, dan penerusan mikrofon")]
 [assembly: AssemblyProduct("DreamPad")]
 [assembly: AssemblyCompany("DreamPad Project")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 DreamPad Project")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
-[assembly: AssemblyInformationalVersion("1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyInformationalVersion("1.2.0")]
 namespace DreamPad {
     public class SoundSlot { public string FilePath = ""; public int Key = 0; public int Modifiers = 0; }
-    public class Settings { public int Volume = 80; public string OutputDevice = ""; public string InputDevice = ""; public int StopKey = 0; public int StopModifiers = 0; public SoundSlot[] Slots = new SoundSlot[20]; }
+    public class Settings { public int Volume = 80; public string OutputDevice = ""; public string VirtualOutputDevice = ""; public string InputDevice = ""; public int StopKey = 0; public int StopModifiers = 0; public SoundSlot[] Slots = new SoundSlot[20]; }
     static class Program {
         [STAThread] static void Main() { Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); Application.Run(new MainWindow()); }
     }
@@ -32,6 +32,7 @@ namespace DreamPad {
         readonly NeuCheckBox global = new NeuCheckBox();
         readonly NeuTrackBar volume = new NeuTrackBar();
         readonly NeuStatusLabel status = new NeuStatusLabel();
+        Button audioButton;
         bool capturing; bool stopRegistered; Button stopKeyButton;
         public MainWindow() {
             data = LoadSettings(); Routing.Initialize(data);
@@ -49,12 +50,22 @@ namespace DreamPad {
             status.SetBounds(560, 72, 320, 50); status.Text = "Shortcut bekerja saat jendela aktif.";
             header.Controls.AddRange(new Control[] { title, subtitle, global, stop, volLabel, volume, status });
             stopKeyButton = MakeButton(data.StopKey == 0 ? "Atur shortcut stop" : "Stop: " + KeyName(data.StopKey, data.StopModifiers), 20, 125, 260, 38); stopKeyButton.Click += delegate { ChooseStopKey(); }; header.Controls.Add(stopKeyButton);
-            var audio = MakeButton("Pengaturan audio", 20, 175, 220, 38, true); audio.Click += delegate { using (var dialog = new AudioSettingsDialog(data, SaveSettings)) dialog.ShowDialog(this); audio.Text = Routing.Monitor == null ? "Pengaturan audio" : "Audio: mic aktif"; }; header.Controls.Add(audio); FormClosed += delegate { Routing.StopMonitor(); };
+            audioButton = MakeButton("Pengaturan audio", 20, 175, 220, 38, true);
+            audioButton.Click += delegate {
+                using (var dialog = new AudioSettingsDialog(data, SaveSettings)) dialog.ShowDialog(this);
+                RefreshAudioStatus(true);
+            };
+            header.Controls.Add(audioButton);
+            FormClosed += delegate { Routing.Shutdown(); UnregisterAll(); StopAll(); };
+            Shown += delegate { RefreshAudioStatus(true); };
 
             var rows = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(10, 8, 10, 10), BackColor = Theme.Background };
             for (int i = 0; i < 20; i++) rows.Controls.Add(CreateRow(i));
             Controls.Add(rows); Controls.Add(header);
-            FormClosed += delegate { UnregisterAll(); StopAll(); };
+        }
+        void RefreshAudioStatus(bool showSummary) {
+            audioButton.Text = Routing.MicActive ? "Audio: mic aktif" : "Pengaturan audio";
+            if (showSummary) status.Text = Routing.Summary();
         }
         NeuButton MakeButton(string caption, int x, int y, int w, int h, bool accent = false) {
             var b = new NeuButton { Text = caption, ForeColor = Theme.Text, FillColor = accent ? Theme.AccentLight : Theme.Background };
@@ -83,7 +94,11 @@ namespace DreamPad {
             catch (Exception e) { MessageBox.Show("Pengaturan tidak dapat dibaca: " + e.Message, "DreamPad"); }
             if (loaded == null) loaded = new Settings();
             if (loaded.OutputDevice == null) loaded.OutputDevice = "";
+            if (loaded.VirtualOutputDevice == null) loaded.VirtualOutputDevice = "";
             if (loaded.InputDevice == null) loaded.InputDevice = "";
+            if (loaded.OutputDevice.IndexOf("Voicemeeter", StringComparison.OrdinalIgnoreCase) >= 0) loaded.OutputDevice = "";
+            if (loaded.VirtualOutputDevice.IndexOf("Voicemeeter", StringComparison.OrdinalIgnoreCase) >= 0) loaded.VirtualOutputDevice = "";
+            if (loaded.InputDevice.IndexOf("Voicemeeter", StringComparison.OrdinalIgnoreCase) >= 0) loaded.InputDevice = "";
             if (loaded.StopKey < 0 || loaded.StopKey > 255 || loaded.StopModifiers < 0 || loaded.StopModifiers > 7) { loaded.StopKey = 0; loaded.StopModifiers = 0; }
             var slots = new SoundSlot[20]; for (int i = 0; i < slots.Length; i++) {
                 slots[i] = loaded.Slots != null && i < loaded.Slots.Length && loaded.Slots[i] != null ? loaded.Slots[i] : new SoundSlot();
@@ -118,7 +133,8 @@ namespace DreamPad {
                 if (players[i] != null) players[i].Close();
                 var p = new RoutedMediaPlayer(); players[i] = p; p.Volume = data.Volume / 100.0;
                 p.MediaFailed += (sender, e) => { status.Text = "Gagal memutar slot " + (i + 1) + ": " + e.ErrorException.Message; };
-                p.Open(new Uri(path, UriKind.Absolute)); p.Play(); status.Text = "Memutar slot " + (i + 1);
+                p.Open(new Uri(path, UriKind.Absolute)); p.Play();
+                status.Text = "Memutar slot " + (i + 1) + (Routing.VirtualOutput == null ? " (output virtual belum diatur)" : "");
             } catch (Exception e) { status.Text = "Gagal memutar: " + e.Message; }
         }
         void StopAll() { for (int i = 0; i < players.Length; i++) if (players[i] != null) { players[i].Close(); players[i] = null; } status.Text = "Semua suara dihentikan."; }

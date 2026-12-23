@@ -51,7 +51,8 @@ namespace DreamPad {
     public class AudioDevice {
         internal IMoniker Moniker; public string Name;
         public AudioDevice(string name, IMoniker moniker) { Name = name; Moniker = moniker; }
-        public override string ToString() { return Name; }
+        public string DisplayName { get { const string prefix = "DirectSound: "; return Name != null && Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? Name.Substring(prefix.Length) : Name; } }
+        public override string ToString() { return DisplayName; }
         internal IBaseFilter CreateFilter() { object obj; Guid iid = typeof(IBaseFilter).GUID; Moniker.BindToObject(null, null, ref iid, out obj); return (IBaseFilter)obj; }
         public static List<AudioDevice> Enumerate(bool input) {
             var list = new List<AudioDevice>(); if (!input) list.Add(new AudioDevice("Default Windows", null));
@@ -65,9 +66,19 @@ namespace DreamPad {
                         try { Guid iid = typeof(IPropertyBag).GUID; items[0].BindToStorage(null, null, ref iid, out bag); object value; if (((IPropertyBag)bag).Read("FriendlyName", out value, IntPtr.Zero) == 0) list.Add(new AudioDevice(Convert.ToString(value), items[0])); else Marshal.ReleaseComObject(items[0]); }
                         catch { if (items[0] != null) Marshal.ReleaseComObject(items[0]); }
                         finally { if (bag != null) Marshal.ReleaseComObject(bag); }
-                        }
-                        }
+                    }
+                }
             } finally { if (e != null) Marshal.ReleaseComObject(e); Marshal.ReleaseComObject(dev); }
+            if (!input) {
+                var directSound = new List<AudioDevice>();
+                foreach (AudioDevice d in list) if (d.Moniker != null && d.Name != null && d.Name.StartsWith("DirectSound: ", StringComparison.OrdinalIgnoreCase)) directSound.Add(d);
+                if (directSound.Count > 0) {
+                    var filtered = new List<AudioDevice>();
+                    filtered.Add(new AudioDevice("Default Windows", null));
+                    filtered.AddRange(directSound);
+                    return filtered;
+                }
+            }
             return list;
         }
     }
