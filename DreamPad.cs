@@ -4,6 +4,15 @@ using System.Drawing;
 using System.Windows.Forms;
 using System.Xml.Serialization;
 using System.Runtime.InteropServices;
+using System.Reflection;
+[assembly: AssemblyTitle("DreamPad")]
+[assembly: AssemblyDescription("Soundboard eksperimental Windows dengan shortcut global, routing output, dan monitor mikrofon")]
+[assembly: AssemblyProduct("DreamPad")]
+[assembly: AssemblyCompany("DreamPad Project")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 DreamPad Project")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyInformationalVersion("1.0.0")]
 namespace DreamPad {
     public class SoundSlot { public string FilePath = ""; public int Key = 0; public int Modifiers = 0; }
     public class Settings { public int Volume = 80; public string OutputDevice = ""; public string InputDevice = ""; public int StopKey = 0; public int StopModifiers = 0; public SoundSlot[] Slots = new SoundSlot[20]; }
@@ -26,6 +35,7 @@ namespace DreamPad {
         bool capturing; bool stopRegistered; Button stopKeyButton;
         public MainWindow() {
             data = LoadSettings(); Routing.Initialize(data);
+            try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             Text = "DreamPad - soundboard eksperimental"; ClientSize = new Size(900, 720); MinimumSize = new Size(850, 600); StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 10F); BackColor = System.Drawing.Color.FromArgb(25, 28, 40); ForeColor = System.Drawing.Color.White;
             var header = new Panel { Dock = DockStyle.Top, Height = 132, BackColor = System.Drawing.Color.FromArgb(35, 39, 56) };
