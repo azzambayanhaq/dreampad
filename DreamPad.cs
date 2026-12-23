@@ -4,10 +4,9 @@ using System.Drawing;
 using System.Windows.Forms;
 using System.Xml.Serialization;
 using System.Runtime.InteropServices;
-using System.Windows.Media;
 namespace DreamPad {
     public class SoundSlot { public string FilePath = ""; public int Key = 0; public int Modifiers = 0; }
-    public class Settings { public int Volume = 80; public SoundSlot[] Slots = new SoundSlot[20]; }
+    public class Settings { public int Volume = 80; public string OutputDevice = ""; public string InputDevice = ""; public int StopKey = 0; public int StopModifiers = 0; public SoundSlot[] Slots = new SoundSlot[20]; }
     static class Program {
         [STAThread] static void Main() { Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); Application.Run(new MainWindow()); }
     }
@@ -17,16 +16,16 @@ namespace DreamPad {
         const int WM_HOTKEY = 0x0312;
         readonly string settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DreamPad", "settings.xml");
         Settings data;
-        readonly MediaPlayer[] players = new MediaPlayer[20];
+        readonly RoutedMediaPlayer[] players = new RoutedMediaPlayer[20];
         readonly Button[] playButtons = new Button[20];
         readonly Button[] keyButtons = new Button[20];
         readonly bool[] registered = new bool[20];
         readonly CheckBox global = new CheckBox();
         readonly TrackBar volume = new TrackBar();
         readonly Label status = new Label();
-        bool capturing;
+        bool capturing; bool stopRegistered; Button stopKeyButton;
         public MainWindow() {
-            data = LoadSettings();
+            data = LoadSettings(); Routing.Initialize(data);
             Text = "DreamPad - soundboard eksperimental"; ClientSize = new Size(900, 720); MinimumSize = new Size(850, 600); StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 10F); BackColor = System.Drawing.Color.FromArgb(25, 28, 40); ForeColor = System.Drawing.Color.White;
             var header = new Panel { Dock = DockStyle.Top, Height = 132, BackColor = System.Drawing.Color.FromArgb(35, 39, 56) };
@@ -39,6 +38,9 @@ namespace DreamPad {
             volume.ValueChanged += delegate { data.Volume = volume.Value; foreach (var p in players) if (p != null) p.Volume = volume.Value / 100.0; SaveSettings(); };
             status.AutoSize = false; status.SetBounds(560, 76, 320, 44); status.Text = "Shortcut bekerja saat jendela aktif.";
             header.Controls.AddRange(new Control[] { title, subtitle, global, stop, volLabel, volume, status });
+            header.Height = 180; stopKeyButton = MakeButton(data.StopKey == 0 ? "Atur shortcut stop" : "Stop: " + KeyName(data.StopKey, data.StopModifiers), 20, 125, 260, 34); stopKeyButton.Click += delegate { ChooseStopKey(); }; header.Controls.Add(stopKeyButton);
+            header.Height = 230; var audio = MakeButton("Pengaturan audio", 20, 175, 220, 34); audio.Click += delegate { using (var dialog = new AudioSettingsDialog(data, SaveSettings)) dialog.ShowDialog(this); audio.Text = Routing.Monitor == null ? "Pengaturan audio" : "Audio: mic aktif"; }; header.Controls.Add(audio); FormClosed += delegate { Routing.StopMonitor(); };
+
             var rows = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(10) };
             for (int i = 0; i < 20; i++) rows.Controls.Add(CreateRow(i));
             Controls.Add(rows); Controls.Add(header);
@@ -67,6 +69,9 @@ namespace DreamPad {
             try { if (File.Exists(settingsPath)) using (var f = File.OpenRead(settingsPath)) loaded = (Settings)new XmlSerializer(typeof(Settings)).Deserialize(f); }
             catch (Exception e) { MessageBox.Show("Pengaturan tidak dapat dibaca: " + e.Message, "DreamPad"); }
             if (loaded == null) loaded = new Settings();
+            if (loaded.OutputDevice == null) loaded.OutputDevice = "";
+            if (loaded.InputDevice == null) loaded.InputDevice = "";
+            if (loaded.StopKey < 0 || loaded.StopKey > 255 || loaded.StopModifiers < 0 || loaded.StopModifiers > 7) { loaded.StopKey = 0; loaded.StopModifiers = 0; }
             var slots = new SoundSlot[20]; for (int i = 0; i < slots.Length; i++) {
                 slots[i] = loaded.Slots != null && i < loaded.Slots.Length && loaded.Slots[i] != null ? loaded.Slots[i] : new SoundSlot();
                 if (slots[i].FilePath == null) slots[i].FilePath = "";
@@ -98,7 +103,7 @@ namespace DreamPad {
             if (!File.Exists(path)) { MessageBox.Show("File tidak ditemukan. Pilih ulang sound untuk slot " + (i + 1) + ".", "DreamPad"); return; }
             try {
                 if (players[i] != null) players[i].Close();
-                var p = new MediaPlayer(); players[i] = p; p.Volume = data.Volume / 100.0;
+                var p = new RoutedMediaPlayer(); players[i] = p; p.Volume = data.Volume / 100.0;
                 p.MediaFailed += (sender, e) => { status.Text = "Gagal memutar slot " + (i + 1) + ": " + e.ErrorException.Message; };
                 p.Open(new Uri(path, UriKind.Absolute)); p.Play(); status.Text = "Memutar slot " + (i + 1);
             } catch (Exception e) { status.Text = "Gagal memutar: " + e.Message; }
@@ -113,6 +118,7 @@ namespace DreamPad {
             try {
                 using (var dialog = new KeyCapture()) {
                     if (dialog.ShowDialog(this) == DialogResult.OK) {
+                        if (dialog.KeyCode != 0 && dialog.KeyCode == data.StopKey && dialog.Modifiers == data.StopModifiers) { MessageBox.Show("Shortcut sudah dipakai untuk stop.", "DreamPad"); return; }
                         for (int j = 0; j < 20; j++) if (j != i && dialog.KeyCode != 0 && data.Slots[j].Key == dialog.KeyCode && data.Slots[j].Modifiers == dialog.Modifiers) {
                             MessageBox.Show("Shortcut sudah dipakai slot " + (j + 1) + ".", "DreamPad"); return;
                         }
@@ -121,10 +127,12 @@ namespace DreamPad {
                 }
             } finally { capturing = false; RefreshHotkeys(); }
         }
-        void UnregisterAll() { if (!IsHandleCreated) return; for (int i = 0; i < 20; i++) if (registered[i]) { UnregisterHotKey(Handle, 100 + i); registered[i] = false; } }
+        void ChooseStopKey() { capturing = true; UnregisterAll(); try { using (var d = new KeyCapture()) { if (d.ShowDialog(this) != DialogResult.OK) return; for (int j = 0; j < 20; j++) if (d.KeyCode != 0 && data.Slots[j].Key == d.KeyCode && data.Slots[j].Modifiers == d.Modifiers) { MessageBox.Show("Shortcut sudah dipakai slot " + (j + 1) + ".", "DreamPad"); return; } data.StopKey = d.KeyCode; data.StopModifiers = d.Modifiers; stopKeyButton.Text = data.StopKey == 0 ? "Atur shortcut stop" : "Stop: " + KeyName(data.StopKey, data.StopModifiers); SaveSettings(); } } finally { capturing = false; RefreshHotkeys(); } }
+        void UnregisterAll() { if (!IsHandleCreated) return; if (stopRegistered) { UnregisterHotKey(Handle, 120); stopRegistered = false; } for (int i = 0; i < 20; i++) if (registered[i]) { UnregisterHotKey(Handle, 100 + i); registered[i] = false; } }
         void RefreshHotkeys() {
             UnregisterAll(); if (!global.Checked || capturing) { status.Text = "Shortcut bekerja saat jendela aktif."; return; }
             string failed = "";
+            if (data.StopKey != 0) { stopRegistered = RegisterHotKey(Handle, 120, (uint)(data.StopModifiers | 0x4000), (uint)data.StopKey); if (!stopRegistered) failed += "stop "; }
             for (int i = 0; i < 20; i++) {
                 var slot = data.Slots[i]; if (slot.Key == 0 || String.IsNullOrEmpty(slot.FilePath)) continue;
                 registered[i] = RegisterHotKey(Handle, 100 + i, (uint)(slot.Modifiers | 0x4000), (uint)slot.Key);
@@ -133,10 +141,12 @@ namespace DreamPad {
             status.Text = failed.Length == 0 ? "Shortcut global aktif." : "Shortcut global gagal: slot " + failed;
         }
         protected override void WndProc(ref Message m) {
+            if (m.Msg == WM_HOTKEY && !capturing && m.WParam.ToInt32() == 120) { StopAll(); return; }
             if (m.Msg == WM_HOTKEY && !capturing) { int i = m.WParam.ToInt32() - 100; if (i >= 0 && i < 20) { Play(i); return; } }
             base.WndProc(ref m);
         }
         protected override bool ProcessCmdKey(ref Message msg, Keys keys) {
+            if (!capturing && data != null && data.StopKey != 0 && data.StopKey == (int)(keys & Keys.KeyCode) && data.StopModifiers == ModBits(keys)) { StopAll(); return true; }
             if (!capturing && data != null) for (int i = 0; i < 20; i++) if (data.Slots[i].Key != 0 && data.Slots[i].Key == (int)(keys & Keys.KeyCode) && data.Slots[i].Modifiers == ModBits(keys)) { Play(i); return true; }
             return base.ProcessCmdKey(ref msg, keys);
         }
