@@ -1,5 +1,5 @@
 # DreamPad
-Soundboard desktop Windows eksperimental, dibuat dengan bantuan Skydive untuk proyek DreamPad.
+Soundboard desktop Windows eksperimental, dibuat dengan bantuan Skydive untuk proyek DreamPad. Antarmuka memakai gaya neumorphism lembut dengan palet `#FFCAD4`, `#F4ACB7`, `#9D8189`, dan `#FFE5D9`.
 ## Mulai
 1. Di Windows dengan .NET Framework 4.x, jalankan `build.cmd`.
 2. Buka `build\DreamPad.exe`.
@@ -16,5 +16,5 @@ Pemilih mendukung MP3, WAV, dan WMA; pemutaran bergantung pada codec Windows. Be
 Referensi file, shortcut, volume, dan pilihan perangkat disimpan di `%APPDATA%\DreamPad\settings.xml`. File suara tidak disalin ke proyek. Jika file dipindah atau dihapus, pilih ulang file tersebut.
 Monitor mikrofon memakai DirectShow untuk menghubungkan input ke output terpilih. Fitur ini bukan routing virtual ke aplikasi lain; untuk mengirim suara DreamPad ke aplikasi seperti voice chat atau streaming, gunakan kabel audio virtual seperti VB-CABLE atau VoiceMeeter. Pilihan perangkat disimpan, tetapi monitor selalu mati saat aplikasi mulai. Tidak ada audio yang dikirim ke repo.
 ## Proyek
-`DreamPad.cs` berisi aplikasi WinForms, pengaturan shortcut, dan penyimpanan; `AudioRouting.cs` berisi interop DirectShow untuk pemutar dan monitor; `AudioSettings.cs` berisi pemutar terpilih dan dialog pengaturan audio. `DreamPad.ico` menyediakan ikon aplikasi. `build.cmd` menggunakan compiler .NET Framework bawaan Windows, menghasilkan `build\DreamPad.exe`, lalu mengemas rilis `build\DreamPad-1.0.0-win.zip` berisi exe dan README. Folder `build` tidak disertakan ke Git.
+`DreamPad.cs` berisi aplikasi WinForms, pengaturan shortcut, dan penyimpanan; `Theme.cs` berisi tema neumorphism, tombol, panel, checkbox, slider, dan label status; `AudioRouting.cs` berisi interop DirectShow untuk pemutar dan monitor; `AudioSettings.cs` berisi pemutar terpilih dan dialog pengaturan audio. `DreamPad.ico` menyediakan ikon aplikasi. `build.cmd` menggunakan compiler .NET Framework bawaan Windows, menghasilkan `build\DreamPad.exe`, lalu mengemas rilis `build\DreamPad-1.1.0-win.zip` berisi exe dan README. Folder `build` tidak disertakan ke Git.
 Remote tujuan: `git@github.com:azzambayanhaq/dreampad.git`. Upload dilakukan terpisah setelah perubahan siap ditinjau.

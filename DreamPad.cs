@@ -10,9 +10,9 @@ using System.Reflection;
 [assembly: AssemblyProduct("DreamPad")]
 [assembly: AssemblyCompany("DreamPad Project")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 DreamPad Project")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyInformationalVersion("1.1.0")]
 namespace DreamPad {
     public class SoundSlot { public string FilePath = ""; public int Key = 0; public int Modifiers = 0; }
     public class Settings { public int Volume = 80; public string OutputDevice = ""; public string InputDevice = ""; public int StopKey = 0; public int StopModifiers = 0; public SoundSlot[] Slots = new SoundSlot[20]; }
@@ -29,41 +29,41 @@ namespace DreamPad {
         readonly Button[] playButtons = new Button[20];
         readonly Button[] keyButtons = new Button[20];
         readonly bool[] registered = new bool[20];
-        readonly CheckBox global = new CheckBox();
-        readonly TrackBar volume = new TrackBar();
-        readonly Label status = new Label();
+        readonly NeuCheckBox global = new NeuCheckBox();
+        readonly NeuTrackBar volume = new NeuTrackBar();
+        readonly NeuStatusLabel status = new NeuStatusLabel();
         bool capturing; bool stopRegistered; Button stopKeyButton;
         public MainWindow() {
             data = LoadSettings(); Routing.Initialize(data);
             try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             Text = "DreamPad - soundboard eksperimental"; ClientSize = new Size(900, 720); MinimumSize = new Size(850, 600); StartPosition = FormStartPosition.CenterScreen;
-            Font = new Font("Segoe UI", 10F); BackColor = System.Drawing.Color.FromArgb(25, 28, 40); ForeColor = System.Drawing.Color.White;
-            var header = new Panel { Dock = DockStyle.Top, Height = 132, BackColor = System.Drawing.Color.FromArgb(35, 39, 56) };
-            var title = new Label { Text = "DREAMPAD", Font = new Font("Segoe UI", 18F, FontStyle.Bold), AutoSize = true, Location = new Point(18, 10) };
-            var subtitle = new Label { Text = "20 slot suara  |  Klik untuk putar  |  Atur tombol untuk tiap slot", AutoSize = true, Location = new Point(20, 49) };
-            global.Text = "Shortcut global"; global.AutoSize = true; global.Location = new Point(20, 80); global.CheckedChanged += delegate { RefreshHotkeys(); };
-            var stop = MakeButton("Stop semua", 170, 75, 120, 34); stop.Click += delegate { StopAll(); };
-            var volLabel = new Label { Text = "Volume", AutoSize = true, Location = new Point(315, 82) };
-            volume.SetBounds(382, 72, 160, 40); volume.Minimum = 0; volume.Maximum = 100; volume.TickFrequency = 20; volume.Value = data.Volume;
+            Font = new Font("Segoe UI", 10F); BackColor = Theme.Background; ForeColor = Theme.Text;
+            var header = new NeuPanel { Dock = DockStyle.Top, Height = 230, Radius = 26, Inset = 8 };
+            var title = new Label { Text = "DREAMPAD", Font = new Font("Segoe UI", 18F, FontStyle.Bold), ForeColor = Theme.Text, BackColor = Theme.Background, AutoSize = true, Location = new Point(20, 12) };
+            var subtitle = new Label { Text = "20 slot suara  |  Klik untuk putar  |  Atur tombol untuk tiap slot", ForeColor = Theme.MutedText, BackColor = Theme.Background, AutoSize = true, Location = new Point(22, 52) };
+            global.Text = "Shortcut global"; global.SetBounds(20, 80, 150, 28); global.CheckedChanged += delegate { RefreshHotkeys(); };
+            var stop = MakeButton("Stop semua", 175, 74, 120, 38, true); stop.FillColor = Theme.Accent; stop.Click += delegate { StopAll(); };
+            var volLabel = new Label { Text = "Volume", AutoSize = true, ForeColor = Theme.MutedText, BackColor = Theme.Background, Location = new Point(315, 84) };
+            volume.SetBounds(384, 72, 160, 42); volume.Minimum = 0; volume.Maximum = 100; volume.TickFrequency = 20; volume.Value = data.Volume;
             volume.ValueChanged += delegate { data.Volume = volume.Value; foreach (var p in players) if (p != null) p.Volume = volume.Value / 100.0; SaveSettings(); };
-            status.AutoSize = false; status.SetBounds(560, 76, 320, 44); status.Text = "Shortcut bekerja saat jendela aktif.";
+            status.SetBounds(560, 72, 320, 50); status.Text = "Shortcut bekerja saat jendela aktif.";
             header.Controls.AddRange(new Control[] { title, subtitle, global, stop, volLabel, volume, status });
-            header.Height = 180; stopKeyButton = MakeButton(data.StopKey == 0 ? "Atur shortcut stop" : "Stop: " + KeyName(data.StopKey, data.StopModifiers), 20, 125, 260, 34); stopKeyButton.Click += delegate { ChooseStopKey(); }; header.Controls.Add(stopKeyButton);
-            header.Height = 230; var audio = MakeButton("Pengaturan audio", 20, 175, 220, 34); audio.Click += delegate { using (var dialog = new AudioSettingsDialog(data, SaveSettings)) dialog.ShowDialog(this); audio.Text = Routing.Monitor == null ? "Pengaturan audio" : "Audio: mic aktif"; }; header.Controls.Add(audio); FormClosed += delegate { Routing.StopMonitor(); };
+            stopKeyButton = MakeButton(data.StopKey == 0 ? "Atur shortcut stop" : "Stop: " + KeyName(data.StopKey, data.StopModifiers), 20, 125, 260, 38); stopKeyButton.Click += delegate { ChooseStopKey(); }; header.Controls.Add(stopKeyButton);
+            var audio = MakeButton("Pengaturan audio", 20, 175, 220, 38, true); audio.Click += delegate { using (var dialog = new AudioSettingsDialog(data, SaveSettings)) dialog.ShowDialog(this); audio.Text = Routing.Monitor == null ? "Pengaturan audio" : "Audio: mic aktif"; }; header.Controls.Add(audio); FormClosed += delegate { Routing.StopMonitor(); };
 
-            var rows = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(10) };
+            var rows = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(10, 8, 10, 10), BackColor = Theme.Background };
             for (int i = 0; i < 20; i++) rows.Controls.Add(CreateRow(i));
             Controls.Add(rows); Controls.Add(header);
             FormClosed += delegate { UnregisterAll(); StopAll(); };
         }
-        Button MakeButton(string caption, int x, int y, int w, int h) {
-            var b = new Button { Text = caption, FlatStyle = FlatStyle.Flat, BackColor = System.Drawing.Color.FromArgb(55, 60, 82), ForeColor = System.Drawing.Color.White };
-            b.SetBounds(x, y, w, h); b.FlatAppearance.BorderSize = 0; return b;
+        NeuButton MakeButton(string caption, int x, int y, int w, int h, bool accent = false) {
+            var b = new NeuButton { Text = caption, ForeColor = Theme.Text, FillColor = accent ? Theme.AccentLight : Theme.Background };
+            b.SetBounds(x, y, w, h); return b;
         }
         Control CreateRow(int index) {
-            var row = new Panel { Width = 838, Height = 54, BackColor = System.Drawing.Color.FromArgb(35, 39, 56), Margin = new Padding(0, 0, 0, 7) };
-            var number = new Label { Text = (index + 1).ToString("00"), AutoSize = true, Location = new Point(13, 17) };
-            var play = MakeButton("Slot kosong", 55, 7, 345, 40); play.TextAlign = ContentAlignment.MiddleLeft; play.Click += delegate { Play(index); }; playButtons[index] = play;
+            var row = new NeuPanel { Width = 838, Height = 54, Margin = new Padding(0, 0, 0, 9), Radius = 19, Inset = 6 };
+            var number = new Label { Text = (index + 1).ToString("00"), AutoSize = true, ForeColor = Theme.MutedText, BackColor = Theme.Background, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Location = new Point(14, 18) };
+            var play = MakeButton("Slot kosong", 55, 7, 345, 40, true); play.TextAlign = ContentAlignment.MiddleLeft; play.Click += delegate { Play(index); }; playButtons[index] = play;
             var choose = MakeButton("Pilih sound", 410, 7, 110, 40); choose.Click += delegate { ChooseSound(index); };
             var key = MakeButton("Atur tombol", 530, 7, 175, 40); key.Click += delegate { ChooseKey(index); }; keyButtons[index] = key;
             var clear = MakeButton("Hapus", 715, 7, 105, 40); clear.Click += delegate { ClearSlot(index); };
@@ -71,8 +71,11 @@ namespace DreamPad {
         }
         void UpdateRow(int i) {
             var slot = data.Slots[i];
-            playButtons[i].Text = String.IsNullOrEmpty(slot.FilePath) ? "  Slot kosong - pilih sound" : "  Putar: " + Path.GetFileName(slot.FilePath);
+            bool hasSound = !String.IsNullOrEmpty(slot.FilePath);
+            playButtons[i].Text = hasSound ? "  Putar: " + Path.GetFileName(slot.FilePath) : "  Slot kosong - pilih sound";
+            if (playButtons[i] is NeuButton) ((NeuButton)playButtons[i]).FillColor = hasSound ? Theme.AccentLight : Theme.Background;
             keyButtons[i].Text = slot.Key == 0 ? "Atur tombol" : KeyName(slot.Key, slot.Modifiers);
+            if (keyButtons[i] is NeuButton) ((NeuButton)keyButtons[i]).FillColor = slot.Key == 0 ? Theme.Background : Theme.AccentLight;
         }
         Settings LoadSettings() {
             Settings loaded = null;
@@ -164,12 +167,15 @@ namespace DreamPad {
     public class KeyCapture : Form {
         public int KeyCode; public int Modifiers;
         public KeyCapture() {
-            Text = "Atur shortcut"; ClientSize = new Size(460, 170); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; StartPosition = FormStartPosition.CenterParent; KeyPreview = true;
-            Font = new Font("Segoe UI", 10F);
-            var prompt = new Label { Text = "Tekan tombol atau kombinasi Ctrl / Alt / Shift + tombol.\nTutup jendela untuk batal. Tombol Windows dan shortcut sistem mungkin tidak tersedia.", AutoSize = false, Location = new Point(18, 18), Size = new Size(420, 65) };
-            var clear = new Button { Text = "Hapus shortcut", Location = new Point(18, 102), Size = new Size(155, 36) };
+            Text = "Atur shortcut"; ClientSize = new Size(465, 170); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; StartPosition = FormStartPosition.CenterParent; KeyPreview = true;
+            Font = new Font("Segoe UI", 10F); BackColor = Theme.Background; ForeColor = Theme.Text;
+            try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            var card = new NeuPanel { Bounds = new Rectangle(10, 8, 445, 90), Radius = 20, Inset = 6 };
+            var prompt = new Label { Text = "Tekan tombol atau kombinasi Ctrl / Alt / Shift + tombol.\nTutup jendela untuk batal. Tombol Windows dan shortcut sistem mungkin tidak tersedia.", AutoSize = false, Location = new Point(16, 12), Size = new Size(413, 58), ForeColor = Theme.Text, BackColor = Theme.Background };
+            card.Controls.Add(prompt);
+            var clear = new NeuButton { Text = "Hapus shortcut", FillColor = Theme.AccentLight, ForeColor = Theme.Text, Bounds = new Rectangle(20, 112, 170, 40) };
             clear.Click += delegate { KeyCode = 0; Modifiers = 0; DialogResult = DialogResult.OK; Close(); };
-            Controls.Add(prompt); Controls.Add(clear);
+            Controls.Add(card); Controls.Add(clear);
         }
         protected override bool ProcessCmdKey(ref Message msg, Keys keys) {
             Keys code = keys & Keys.KeyCode;
